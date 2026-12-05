@@ -7558,24 +7558,133 @@ $("diffABtn").addEventListener("click", () => startQuest(pendingLesson, "adv"));
 window.addEventListener("resize", () => { if(!$("questMap").hidden) buildMap(); });
 
 /* ---------- HUD / 商店 ---------- */
+const SHOP_NOTE = "券点击即买 · 扣金币直接生效";
+let shopNoteTimer = null;
+function flashShopNote(msg){   /* 商店提示条短暂换成 msg，1.6s 后还原（连点时后一条不被前一条的定时器提前冲掉） */
+  const note = $("shopNote");
+  note.textContent = msg;
+  clearTimeout(shopNoteTimer);
+  shopNoteTimer = setTimeout(() => { note.textContent = SHOP_NOTE; }, 1600);
+}
 function buyTicket(kind, price){
-  if(store.eco.coins < price){
-    const note = $("shopNote");
-    note.textContent = "金币不足（需要 " + price + "）";
-    setTimeout(() => { note.textContent = "券点击即买 · 扣金币直接生效"; }, 1600);
-    return;
-  }
+  if(store.eco.coins < price){ flashShopNote("金币不足（需要 " + price + "）"); return; }
   store.eco.coins -= price; store.eco[kind]++;
   saveStore(); refreshEco();
   ecoFx(-price); if(window.Sfx) Sfx.play("buy");
 }
-$("shopBtn").addEventListener("click", () => showView("shopView"));
+$("shopBtn").addEventListener("click", () => { buildVideos(); showView("shopView"); });
 $("buyHintBtn").addEventListener("click", () => buyTicket("hint", 15));
 $("buySkipBtn").addEventListener("click", () => buyTicket("skip", 30));
 $("resetEcoBtn").addEventListener("click", () => {
   store.eco = Object.assign({}, ECO_DEFAULT);
   saveStore(); refreshEco();
 });
+
+/* ---------- 商店视频：买了当场播，关掉即失效（不落存档，再看得重新买） ---------- */
+const VIDEOS = [   /* id = 文件名（assets/videos/<id>.mp4）= 显示名；price 单位金币 */
+  { id: "gemini1", price: 800 }, { id: "gemini2", price: 1500 }, { id: "gemini3", price: 1200 },
+  { id: "muse", price: 200 },
+  { id: "xixi1", price: 600 }, { id: "xixi2", price: 1400 }, { id: "xixi3", price: 1000 }, { id: "xixi4", price: 1350 }
+];
+function vidUrl(v, preview){   /* standalone 走内联表 window.__VIDEO_DATA__，线上/本地预览走相对路径 */
+  const p = "assets/videos/" + v.id + ".mp4", inline = (window.__VIDEO_DATA__ || {})[p];
+  return inline || p + (preview ? "?p=1" : "");   /* preview：预览请求带查询串，和播放器的缓存条目互不相干（多个 video 同抢一个文件的缓存锁，播放器会被扣住约 20 秒不出画面） */
+}
+let vidBuilt = false;
+function buildVideos(){   /* 首次进商店才建行、才解预览图：8 个视频不在开页时就加载 */
+  if(vidBuilt) return;
+  vidBuilt = true;
+  const list = $("vidList");
+  list.innerHTML = VIDEOS.map(v =>
+    '<div class="shop-item vid" data-id="' + v.id + '">' +
+      '<img class="vid-thumb" alt="">' +
+      '<div class="shop-info"><b>' + v.id + '</b><span class="vid-dur"></span></div>' +
+      '<button class="btn vid-buy" data-id="' + v.id + '">🪙 ' + v.price + '</button>' +
+    '</div>').join("");
+  list.querySelectorAll(".vid").forEach(row => {
+    const v = VIDEOS.find(x => x.id === row.dataset.id);
+    row.addEventListener("mouseenter", () => showVidPeek(row, v));
+    row.addEventListener("mouseleave", hideVidPeek);
+  });
+  (async () => {   /* 逐个解：同一时刻只有一条预览请求在跑 */
+    for(const v of VIDEOS){
+      try{ await thumbVideo(v, list.querySelector('.vid[data-id="' + v.id + '"]')); }
+      catch(e){ /* 解不出首帧：这行留黑底，悬停不出放大图 */ }
+    }
+  })();
+}
+function firstFrame(url){   /* 隐藏的 video 解到「首帧可画」为止；调用方画完必须放掉它的源（removeAttribute + load）。15 秒解不出按失败处理：一个视频卡住不能堵住后面的缩略图 */
+  return new Promise((ok, no) => {
+    const d = document.createElement("video");
+    const fail = () => { d.onloadeddata = d.onerror = null; clearTimeout(tm); d.removeAttribute("src"); d.load(); no(new Error("video load failed")); };
+    const tm = setTimeout(fail, 15000);
+    d.muted = true; d.preload = "auto"; d.playsInline = true;
+    d.onloadeddata = () => { d.onloadeddata = d.onerror = null; clearTimeout(tm); ok(d); };
+    d.onerror = fail;
+    d.src = url;
+  });
+}
+async function thumbVideo(v, row){   /* 首帧 → 画成图片挂到行上（不落图片文件）；商店里因此不留任何常驻的预览 video */
+  const d = await firstFrame(vidUrl(v, true));
+  try{
+    const c = document.createElement("canvas"), k = Math.min(1, 640 / d.videoWidth);   /* 最宽 640px：行内 74px、放大块 270px，两倍屏也够清晰 */
+    c.width = Math.round(d.videoWidth * k); c.height = Math.round(d.videoHeight * k);
+    c.getContext("2d").drawImage(d, 0, 0, c.width, c.height);
+    v.frame = c.toDataURL("image/jpeg", 0.86);
+    v.ratio = d.videoWidth + " / " + d.videoHeight;
+    const img = row.querySelector(".vid-thumb");
+    img.style.aspectRatio = v.ratio; img.src = v.frame;   /* 先定画幅再挂图，行内不跳版 */
+    row.querySelector(".vid-dur").textContent = fmtDur(d.duration);
+  }finally{ d.removeAttribute("src"); d.load(); }
+}
+function showVidPeek(row, v){   /* 放大块贴在行的右侧（放不下放左侧），上下夹在视口内；两边都放不下（窄窗口）就挪到行的正上方，上方不够放下方 */
+  if(!v.frame) return;   /* 首帧还没解出来 */
+  const pk = $("vidPeek"), im = $("vidPeekImg");
+  im.style.aspectRatio = v.ratio; im.src = v.frame;
+  pk.hidden = false;
+  const r = row.getBoundingClientRect(), w = pk.offsetWidth, h = pk.offsetHeight;
+  let x = r.right + 14 + w <= innerWidth - 12 ? r.right + 14 : r.left - w - 14 >= 12 ? r.left - w - 14 : NaN;
+  let y = Math.max(12, Math.min(r.top + r.height / 2 - h / 2, innerHeight - h - 12));
+  if(isNaN(x)){
+    x = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12));
+    y = r.top - h - 8 >= 12 ? r.top - h - 8 : Math.min(r.bottom + 8, innerHeight - h - 12);
+  }
+  pk.style.top = y + "px";
+  pk.style.left = x + "px";
+}
+function hideVidPeek(){ $("vidPeek").hidden = true; }
+window.addEventListener("scroll", hideVidPeek, { passive: true });   /* 行随页面走，放大块是 fixed 的：滚动即收 */
+let videoPending = null;   /* 已打开、等「真正开始播」才扣钱的视频；扣完/关掉即清空 */
+let videoBgm = false;      /* 开视频时背景音乐正在放：关掉后接着放 */
+function buyVideo(id){
+  const v = VIDEOS.find(x => x.id === id);
+  if(!v || !$("videoMask").hidden) return;
+  if(store.eco.coins < v.price){ flashShopNote("金币不足（需要 " + v.price + "）"); return; }
+  hideVidPeek();
+  videoPending = v;
+  $("videoTitle").textContent = v.id;
+  if(window.Bgm && Bgm.isOn()){ videoBgm = true; Bgm.pause(); }   /* 视频自带声音，背景音乐让路（isOn 连「刚点开还在加载」也算，关掉后照样接着放） */
+  const p = $("videoPlayer");
+  p.src = vidUrl(v);
+  $("videoMask").hidden = false;
+  p.play().catch(() => {});   /* 自动播放被拦也不报错：播放条还在，用户手点播放时照样走 playing 扣钱 */
+}
+$("videoPlayer").addEventListener("playing", () => {   /* 真正开始播才扣钱：加载失败/没播出来不扣；重播时 videoPending 已空，不会二次扣 */
+  if(!videoPending) return;
+  const v = videoPending; videoPending = null;
+  addCoins(-v.price);   /* 存档 + HUD + 飘字 */
+  if(window.Sfx) Sfx.play("buy");
+});
+function closeVideo(){
+  const p = $("videoPlayer");
+  p.pause(); p.removeAttribute("src"); p.load();   /* 释放视频源：关掉即失效，不留后台占内存 */
+  $("videoMask").hidden = true;
+  videoPending = null;
+  if(videoBgm){ videoBgm = false; if(window.Bgm) Bgm.play(); }
+}
+$("vidList").addEventListener("click", e => { const b = e.target.closest(".vid-buy"); if(b) buyVideo(b.dataset.id); });   /* 委托一次绑定：行只建一次 */
+$("videoCloseBtn").addEventListener("click", closeVideo);
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("videoMask").hidden) closeVideo(); });
 
 /* ---------- 中也的约会基金：三板块答题时长兑金币（2026-11-07 替换衣橱入口） ---------- */
 const BANK_TIERS = { 20: 50, 30: 110, 60: 200 };   /* 档位分钟 → 金币；未兑换总时长落在哪档就只能兑哪档 */

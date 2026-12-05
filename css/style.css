@@ -584,7 +584,7 @@ html, html *{cursor:url("../assets/cursor/dog-wide-cur.png") 22 4, auto !importa
 @keyframes dog-trail-fade{to{opacity:0;transform:scale(.55) translateY(8px);}}
 
 /* ---------- 游戏反馈层：金币飘字 / 连击弹跳 / 格子扫光 / 答对粒子 ---------- */
-.coin-float{position:fixed;z-index:3000;pointer-events:none;font-size:15px;font-weight:700;transform:translate(-50%,0);animation:coinFloatUp .9s ease-out forwards;}
+.coin-float{position:fixed;z-index:10001;pointer-events:none;   /* 层级压过视频弹窗(10000) 与 bot：买视频的扣钱飘字要看得见 */font-size:15px;font-weight:700;transform:translate(-50%,0);animation:coinFloatUp .9s ease-out forwards;}
 .coin-float.plus{color:#D9A441;}
 .coin-float.minus{color:var(--shu);}
 @keyframes coinFloatUp{0%{opacity:0;transform:translate(-50%,8px)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-40px)}}
@@ -802,3 +802,28 @@ html, html *{cursor:url("../assets/cursor/dog-wide-cur.png") 22 4, auto !importa
   .log-cover,.log-cover-back{display:none !important;}   /* 不播开书动画，直接看书页 */
   .log-book.open,.log-body.in{animation:none !important;}
 }
+
+/* ============ 商店视频：券行同款的一行（行内首帧缩略图 + 悬停放大）与播放弹窗 ============ */
+.vid-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:14px 2px 8px;}
+.vid-head b{font-size:14px;}
+.vid-head span{font-size:12px;color:var(--muted);}
+.vid .shop-info{flex:1;min-width:0;}   /* [缩略图][文字][按钮]：文字占满中间，不被 space-between 推到正中 */
+.vid-thumb{   /* 首帧缩略图：高度=券行两行文字的高（14px + 12px 各乘 1.6 行高），行高因此与券行一致；宽随画幅（main.js 挂图时写入真实画幅，此前按 16:9 占位） */
+  display:block;flex:none;height:2.6em;width:auto;aspect-ratio:16/9;object-fit:contain;border-radius:4px;background:#000;pointer-events:none;
+}
+.vid-peek{   /* 悬停放大预览：全站共用一块，跟着悬停的行挪（位置由 main.js 定）；层级高于边栏、低于弹窗 */
+  position:fixed;z-index:46;width:270px;overflow:hidden;pointer-events:none;
+  border:1px solid var(--ink);border-radius:10px;background:#000;box-shadow:0 12px 32px rgba(35,40,43,.28);
+}
+.vid-peek img{display:block;width:100%;height:auto;background:#000;}
+.video-mask{z-index:10000;background:rgba(23,26,28,.82);}   /* 盖住 bot(z9999) 与小狗拖尾，暗底护观看 */
+.video-box{position:relative;max-width:min(92vw,1280px);}   /* 上限=视频原始宽 1280，大屏按原尺寸显示；竖版由下面 video 的 max-height 压进视口 */
+.video-box video{   /* 按画面原尺寸显示，超屏才缩 */
+  display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 112px);
+  border-radius:10px;background:#000;box-shadow:0 12px 40px rgba(0,0,0,.5);
+}
+.video-title{position:absolute;left:0;bottom:calc(100% + 10px);color:#fff;font-size:15px;}   /* 标题左上、✕ 右上：✕ 放左边会正压在页面自带的「←」返回箭头下面，像叠了两个按钮 */
+.video-close{   /* 关闭=再看得重新买，只有它和 Esc 能关（点暗背景不关，防误触） */
+  position:absolute;right:0;bottom:calc(100% + 4px);border:none;background:none;color:#fff;font-size:18px;line-height:1.4;cursor:pointer;
+}
+.video-close:hover{color:#FFA341;}

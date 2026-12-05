@@ -7,7 +7,7 @@
   const audio = new Audio(window.__BGM_SRC__ || "audio/bgm/bgm-01.mp3");
   audio.loop = true;
   audio.preload = "none";
-  let broken = false, playing = false;
+  let broken = false, playing = false, wanted = false;   /* wanted：用户要它放（含刚点播放、还在加载的那一小段，此时 playing 还没翻真） */
 
   /* 音量：0~100，localStorage biaori1_bgm_vol 持久化（0 是合法值，不能用 ||25 兜底） */
   let vol = 25;
@@ -37,16 +37,18 @@
   }
   function play(){
     if(broken) return;
+    wanted = true;
     audio.play().then(() => { playing = true; setSpin(true); }).catch(() => {});
   }
   function pause(){
     if(broken) return;
+    wanted = false;
     audio.pause();
     playing = false;
     setSpin(false);   /* 冻结：保留 .spinning，加 .paused 让动画停在当前帧 */
   }
   function stop(){   /* 文件损坏时回退：彻底归零 */
-    playing = false;
+    playing = false; wanted = false;
     clearSpin();
   }
   function toggle(){ playing ? pause() : play(); }
@@ -62,5 +64,6 @@
     document.dispatchEvent(new CustomEvent("bgmvol", { detail: vol }));
   }
 
-  window.Bgm = { toggle, play, pause, setVolume, getVolume: () => vol };
+  /* isOn：音乐开着（正在放，或刚点播放还在加载）——视频弹窗用它决定要不要让路、关掉后要不要接着放 */
+  window.Bgm = { toggle, play, pause, setVolume, getVolume: () => vol, isPlaying: () => playing, isOn: () => playing || wanted };
 })();

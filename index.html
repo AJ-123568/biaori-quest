@@ -160,6 +160,9 @@
         <button class="btn" id="buySkipBtn">🪙 30</button>
       </div>
       <div class="shop-note" id="shopNote">券点击即买 · 扣金币直接生效</div>
+      <!-- 视频：买了当场播，关掉即失效（不落存档，再看得重新买）；行在首次进商店时由 main.js 的 VIDEOS 清单生成 -->
+      <div class="vid-head"><b>🎬 视频</b><span>买了当场播 · 关掉要重新买</span></div>
+      <div id="vidList"></div>
     </div>
   </section>
 
@@ -298,6 +301,18 @@
     </div>
   </div>
 </div>
+
+<!-- ============ 视频播放：商店购买后当场播，关闭即失效（再看得重新买）；点暗背景不关，只有 ✕ / Esc ============ -->
+<div class="shop-mask video-mask" id="videoMask" hidden>
+  <div class="video-box">
+    <b class="video-title" id="videoTitle"></b>
+    <button class="video-close" id="videoCloseBtn" title="关闭（再看得重新买）">✕</button>
+    <video id="videoPlayer" controls playsinline></video>
+  </div>
+</div>
+
+<!-- 视频行悬停放大预览：全站共用一块，跟着悬停的行挪（图是 main.js 解出的视频首帧） -->
+<div class="vid-peek" id="vidPeek" hidden><img id="vidPeekImg" alt=""></div>
 
 <script src="js/puppet.js"></script>
 <script src="js/companion.js"></script>

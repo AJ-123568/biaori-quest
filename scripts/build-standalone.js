@@ -32,6 +32,12 @@ if(fs.existsSync(customSvg)) inject.__PUPPET_CUSTOM_SVG__ = readTxt("assets/comp
 /* 背景音乐：存在则整曲 base64 内联（单文件含全部），缺失时 bgm.js 走相对路径且静默容错 */
 const bgmSrc = path.join(root, "audio", "bgm", "bgm-01.mp3");
 if(fs.existsSync(bgmSrc)) inject.__BGM_SRC__ = "data:audio/mpeg;base64," + read(path.join("audio", "bgm", "bgm-01.mp3")).toString("base64");
+/* 商店视频：assets/videos 下的 mp4 全部 base64 内联成「相对路径 → dataURL」表（main.js 的 vidUrl 查表）；用户选定全内联，成品因此涨到约 69MB */
+const videoData = {};
+const vdir = path.join(root, "assets", "videos");
+if(fs.existsSync(vdir)) for(const f of fs.readdirSync(vdir).filter(f => f.endsWith(".mp4")).sort())
+  videoData["assets/videos/" + f] = "data:video/mp4;base64," + read(path.join("assets", "videos", f)).toString("base64");
+inject.__VIDEO_DATA__ = videoData;
 
 /* 本地位图全部内联为 base64：递归扫 assets 下的 png/jpg/webp/gif（src/ 是原图备份，不入包）。
    静态完整路径（homestage 轮播 / 悬停彩蛋 / 拖尾 / CSS 光标）最后在成品全文替换成 dataURL；
