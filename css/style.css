@@ -328,16 +328,20 @@ button{font:inherit;cursor:pointer;}
   width:24px;height:24px;border-radius:50%;cursor:pointer;flex-shrink:0;
 }
 .ew-x:hover{background:var(--shu-soft);color:var(--shu);}
+.ew-pen{display:grid;place-items:center;}   /* 笔钮：沿用 .ew-x 的圆钮底子，装的是 svg 故用 grid 居中 */
+.ew-pen:hover,.ew-ok:hover{background:var(--ai-soft);color:var(--ai);}   /* 改/存=靛（同「添加」），与删除的朱红区分 */
+.ew.mod{background:rgba(255,163,65,.16);}   /* 改过的原词：淡橙底（加=绿、删=红，同款身份色） */
+.ew.edit{display:grid;grid-template-columns:1.1fr 1fr 1.4fr .8fr 24px 24px;}   /* 改词态：四格比例同加词表单，尾随 ✓（同回车）/ ×（同 Esc） */
 .ew.del .ew-kana,.ew.del .ew-writing,.ew.del .ew-meaning{text-decoration:line-through;opacity:.4;}
 .ew.del{background:rgba(190,68,65,.06);}
 .ew.add{background:var(--midori-soft);}
 .ew.add .ew-kana{color:var(--midori);}
 .eg-add{display:grid;grid-template-columns:1.1fr 1fr 1.4fr .8fr auto;gap:6px;margin-top:8px;}
-.eg-add input{
+.eg-add input,.ew.edit input{
   border:1px solid var(--line);border-radius:6px;padding:6px 8px;
   font-size:13px;font-family:inherit;min-width:0;
 }
-.eg-add input:focus{outline:none;border-color:var(--ai);}
+.eg-add input:focus,.ew.edit input:focus{outline:none;border-color:var(--ai);}
 .ea-plus{
   border:1px solid var(--ai);background:var(--panel);color:var(--ai);
   border-radius:6px;padding:6px 10px;font-size:13px;font-family:inherit;
@@ -345,11 +349,14 @@ button{font:inherit;cursor:pointer;}
 }
 .ea-plus:hover{background:var(--ai-soft);}
 .edit-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;}
-.edit-foot .btn.save{background:var(--ai);border-color:var(--ai);color:#fff;}
-.edit-foot .btn.save:hover{background:var(--ai-deep);border-color:var(--ai-deep);color:#fff;}
+.edit-foot .btn.save{background:#FFA341;border-color:#FFA341;color:var(--ink);}   /* 保存修改=主操作橙，同开始/结算页一排 */
+.edit-foot .btn.save:hover{background:#F08900;border-color:#F08900;color:var(--ink);}
 @media (max-width:560px){
   .eg-add{grid-template-columns:1fr 1fr;}
   .ea-plus{grid-column:1 / -1;}
+  .ew.edit{grid-template-columns:1fr 1fr 24px 24px;}   /* 窄屏：两格一行；✓/× 钉在首行右端两列，四格自动排成假名/汉字、释义/词性两行 */
+  .ew.edit .ew-x{grid-row:1;grid-column:3;}
+  .ew.edit .ew-x:last-child{grid-column:4;}
 }
 
 /* ---------- 左侧功能边栏 ---------- */

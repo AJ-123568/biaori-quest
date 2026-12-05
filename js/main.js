@@ -6597,15 +6597,17 @@ const recBody = r => r.r ? "练 " + r.r + " 遍 · 共 " + r.q + " 词 · 正确
   : (r.q ? "还没练完过一遍 · 已练 " + r.q + " 词 · 正确率 " + (r.o * 100 / r.q).toFixed(2) + "%" : "还没练过");   /* 明细正文（两位小数，同错题本占比口径）；半场退出也要看到已练词数与正确率 */
 const recTitle = (label, r) => label + "：" + recBody(r);   /* 悬停明细 */
 
-/* ---------- 单词增删（自定义覆盖层：removed=删除的原词 key，added=新词） ---------- */
+/* ---------- 单词增删改（自定义覆盖层：removed=删除的原词 key，added=新词，edited=改过的原词 {原词 key: 整条新值}） ---------- */
 function lessonWords(L){
   const ov = store.custom && store.custom["l" + L.lesson];
   if(!ov) return L.words;
   const removed = new Set(ov.removed || []);
-  const out = L.words.filter(w => !removed.has(wkey(w)));
-  (ov.added || []).forEach(a => out.push({
-    lesson: L.lesson, kana: a.kana, writing: a.writing || a.kana, meaning: a.meaning, pos: a.pos || ""
-  }));
+  const mk = e => ({ lesson: L.lesson, kana: e.kana, writing: e.writing || e.kana, meaning: e.meaning, pos: e.pos || "" });
+  const out = L.words.filter(w => !removed.has(wkey(w))).map(w => {
+    const e = ov.edited && ov.edited[wkey(w)];
+    return e ? mk(e) : w;   /* 改过的原词以覆盖层为准（查覆盖层用原词 key；只改释义/写法/词性时 wkey 不变，错题本/错次照旧对得上——改了假名=换了词面，旧记录自然对不上） */
+  });
+  (ov.added || []).forEach(a => out.push(mk(a)));
   return out;
 }
 
@@ -7757,7 +7759,10 @@ $("chuuyaCloseBtn").addEventListener("click", () => { $("chuuyaMask").hidden = t
 $("chuuyaMask").addEventListener("click", e => { if(e.target === $("chuuyaMask")) $("chuuyaMask").hidden = true; });
 
 /* ---------- 编辑单词 ---------- */
-let editData = null;   /* 弹窗打开期间的工作副本：[{lesson, base, removed:Set, added:[]}]，保存才写回 store */
+let editData = null;   /* 弹窗打开期间的工作副本：[{lesson, base, removed:Set, added:[], edited:{}}]，保存才写回 store */
+let ewEdit = null;     /* 正在改的行 {w, set, vals}：w=这一行显示用的词对象（认行用），set=写回函数，vals=输入框暂存 */
+const EW_PEN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m15 5 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const EW_PH = ["假名（必填）", "汉字写法（选填）", "中文释义（必填）", "词性（选填）"];   /* 改词态四格，占位文案同加词表单 */
 function openEditor(){
   const lessons = [...selected].sort((a, b) => a - b);
   if(!lessons.length) return;
@@ -7767,7 +7772,8 @@ function openEditor(){
       lesson: n,
       base: DATA.lessons[n - 1].words,
       removed: new Set(ov ? ov.removed || [] : []),
-      added: ov ? (ov.added || []).map(w => ({ kana: w.kana, writing: w.writing, meaning: w.meaning, pos: w.pos })) : []
+      added: ov ? (ov.added || []).map(w => ({ kana: w.kana, writing: w.writing, meaning: w.meaning, pos: w.pos })) : [],
+      edited: Object.assign({}, ov && ov.edited)
     };
   });
   $("editNote").textContent = "";
@@ -7787,6 +7793,8 @@ function renderEditor(){
   $("editTitle").textContent = "编辑单词 · " + editData.map(g => "第" + g.lesson + "课").join("、");
   const body = $("editBody");
   const st = body.scrollTop;
+  const oldRow = body.querySelector(".ew.edit");
+  if(ewEdit && oldRow && oldRow._ew === ewEdit) ewEdit.vals = [...oldRow.querySelectorAll("input")].map(i => i.value);   /* 改词途中删/撤别的词、加词都会整表重绘：没按回车的内容先从输入框收回来（_ew 认行——点别的行的笔钮换了目标，旧草稿随之作废，不能带给新行） */
   body.innerHTML = "";
   editData.forEach((g, gi) => {
     const eg = document.createElement("div");
@@ -7797,35 +7805,92 @@ function renderEditor(){
     eg.appendChild(head);
     const list = document.createElement("div");
     list.className = "eg-list";
-    const addRow = (kana, writing, meaning, pos, del, onX, extra) => {
+    const addRow = (w, del, onX, extra, set) => {   /* set=这一行的写回函数：原词写进 g.edited，新加的词改自身；x 在末位——平时是删除/撤销删除，改词态是取消 */
       const row = document.createElement("div");
       row.className = "ew" + (extra ? " " + extra : "") + (del ? " del" : "");
-      row.innerHTML = ewRow(kana, writing, meaning, pos);
       const x = document.createElement("button");
+      x.type = "button";
       x.className = "ew-x";
-      x.textContent = del ? "↺" : "×";
-      x.title = del ? "撤销删除" : "删除";
-      x.addEventListener("click", onX);
+      if(ewEdit && ewEdit.w === w){
+        row.classList.add("edit");
+        row._ew = ewEdit;
+        const vals = ewEdit.vals || [w.kana, w.writing, w.meaning, w.pos];
+        EW_PH.forEach((ph, i) => {
+          const inp = document.createElement("input");
+          inp.placeholder = ph; inp.value = vals[i] || ""; inp.title = "回车保存 · Esc 取消";
+          row.appendChild(inp);
+        });
+        const ins = row.querySelectorAll("input");
+        const done = save => {
+          if(save){
+            const [kana, writing, meaning, pos] = [...ins].map(i => i.value.trim());
+            if(!kana || !meaning){
+              $("editNote").textContent = "第" + g.lesson + "课：假名和中文释义不能为空。";
+              return;
+            }
+            const o = { kana, writing: writing || kana, meaning, pos };
+            const c = { kana: w.kana, writing: w.writing || w.kana, meaning: w.meaning, pos: w.pos };   /* 进改词态时这一行的值（同口径归一） */
+            if(["kana", "writing", "meaning", "pos"].some(f => o[f] !== c[f])) set(o);   /* 没改动就直接收起，不留一条「改过」 */
+          }
+          ewEdit = null;
+          $("editNote").textContent = "";
+          renderEditor();
+        };
+        row.addEventListener("keydown", e => {
+          if(e.target.tagName !== "INPUT" || e.isComposing) return;   /* 只管输入框；输入法选字/取消的那下回车、Esc 不算 */
+          if(e.key === "Enter"){ e.preventDefault(); done(true); }
+          else if(e.key === "Escape"){ e.preventDefault(); done(false); }
+        });
+        const ok = document.createElement("button");
+        ok.type = "button"; ok.className = "ew-x ew-ok"; ok.textContent = "✓"; ok.title = "保存（同回车）";
+        ok.addEventListener("click", () => done(true));
+        row.appendChild(ok);
+        x.textContent = "×"; x.title = "取消（同 Esc）";
+        x.addEventListener("click", () => done(false));
+      } else {
+        row.innerHTML = ewRow(w.kana, w.writing, w.meaning, w.pos);
+        const pen = document.createElement("button");
+        pen.type = "button"; pen.className = "ew-x ew-pen"; pen.title = "编辑这个词"; pen.innerHTML = EW_PEN;
+        pen.addEventListener("click", () => {
+          ewEdit = { w, set, vals: null };
+          $("editNote").textContent = "";
+          renderEditor();
+          const inp = $("editBody").querySelector(".ew.edit input");   /* 进改词态：焦点落在假名格，光标放末尾 */
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        });
+        row.appendChild(pen);
+        x.textContent = del ? "↺" : "×";
+        x.title = del ? "撤销删除" : "删除";
+        x.addEventListener("click", onX);
+      }
       row.appendChild(x);
       list.appendChild(row);
     };
-    g.base.forEach(w => addRow(w.kana, w.writing, w.meaning, w.pos, g.removed.has(wkey(w)), () => {
-      if(g.removed.has(wkey(w))) g.removed.delete(wkey(w)); else g.removed.add(wkey(w));
-      renderEditor();
-    }));
-    g.added.forEach((w, i) => addRow(w.kana, w.writing, w.meaning, w.pos, false, () => {
+    g.base.forEach(w => {
+      const k = wkey(w), e = g.edited[k];
+      addRow(e || w, g.removed.has(k), () => {
+        if(g.removed.has(k)) g.removed.delete(k); else g.removed.add(k);
+        renderEditor();
+      }, e ? "mod" : "", o => {
+        /* 改回与词库原文一致 = 撤销这次修改（标记随之消失） */
+        if(o.kana === w.kana && o.writing === (w.writing || w.kana) && o.meaning === w.meaning && o.pos === (w.pos || "")) delete g.edited[k];
+        else g.edited[k] = o;
+      });
+    });
+    g.added.forEach((w, i) => addRow(w, false, () => {
       g.added.splice(i, 1);
       renderEditor();
-    }, "add"));
+    }, "add", o => Object.assign(w, o)));
     eg.appendChild(list);
     /* 加词表单 */
     const add = document.createElement("div");
     add.className = "eg-add";
     add.innerHTML =
-      '<input class="ea-kana" placeholder="假名（必填）">' +
-      '<input class="ea-writing" placeholder="汉字写法（选填）">' +
-      '<input class="ea-meaning" placeholder="中文释义（必填）">' +
-      '<input class="ea-pos" placeholder="词性（选填）">';
+      '<input class="ea-kana" placeholder="' + EW_PH[0] + '">' +
+      '<input class="ea-writing" placeholder="' + EW_PH[1] + '">' +
+      '<input class="ea-meaning" placeholder="' + EW_PH[2] + '">' +
+      '<input class="ea-pos" placeholder="' + EW_PH[3] + '">';
     const plus = document.createElement("button");
     plus.className = "ea-plus"; plus.textContent = "＋ 添加";
     plus.addEventListener("click", () => {
@@ -7853,6 +7918,7 @@ function renderEditor(){
 function closeEditor(){
   $("editMask").hidden = true;
   editData = null;
+  ewEdit = null;
 }
 $("editWordsBtn").addEventListener("click", openEditor);
 $("editCloseBtn").addEventListener("click", closeEditor);
@@ -7860,9 +7926,11 @@ $("editCancelBtn").addEventListener("click", closeEditor);
 $("editMask").addEventListener("click", e => { if(e.target === $("editMask")) closeEditor(); });
 $("editSaveBtn").addEventListener("click", () => {
   if(!editData) return;
+  if(ewEdit) $("editBody").querySelector(".ew.edit .ew-ok").click();   /* 某行还在改、没按回车就点了保存：等同点了 ✓ 一并收下；没填全则留在改词态，提示照旧 */
+  if(ewEdit) return;
   editData.forEach(g => {
-    if(g.removed.size || g.added.length){
-      store.custom["l" + g.lesson] = { removed: [...g.removed], added: g.added.map(w => ({ ...w })) };
+    if(g.removed.size || g.added.length || Object.keys(g.edited).length){
+      store.custom["l" + g.lesson] = { removed: [...g.removed], added: g.added.map(w => ({ ...w })), edited: g.edited };
     } else {
       delete store.custom["l" + g.lesson];
     }
