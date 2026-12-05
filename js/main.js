@@ -6938,7 +6938,7 @@ function refreshStart(){
 
 /* ---------- 会话状态 ---------- */
 let pool = [], idx = 0, correctCount = 0, sessionWrong = [], streak = 0, bestStreak = 0, wrongStreak = 0;   /* wrongStreak=连错计数（答对清零，练习罚币用） */
-let cur = null, answered = false, hintUsed = false, forceWrong = false, advanced = false;
+let cur = null, answered = false, forceWrong = false, advanced = false;   /* forceWrong=本题已预定判错（用过提示券/跳过券），提交时输入对了也算错；进下一题复位 */
 let runUsedTicket = false;   /* 本场用过券：闯关模式下星级封顶 2 星（P2 消费） */
 let hintUsedCount = 0, skipUsedCount = 0;   /* 本场已用券数（停止弹窗统计显示用） */
 let questRun = null;         /* null = 自由练习，否则 { lesson, diff: "n"|"adv" } */
@@ -6960,11 +6960,12 @@ function startSession(list, quest = null, noRound = false){
   idx = 0; correctCount = 0; sessionWrong = []; streak = 0; bestStreak = 0; wrongStreak = 0;
   runUsedTicket = false;
   hintUsedCount = 0; skipUsedCount = 0;
-  timerReset();   /* 每场进题回 00:00 不自动走，等手动「开始计时」 */
+  timerReset();   /* 每场进题回 00:00，起表在首题上屏后（nextWord 之后） */
   showView("drill");
   $("diffTag").hidden = !quest;
   if(quest) $("diffTag").textContent = quest.diff === "adv" ? "进阶" : "普通";
   nextWord();
+  timerStart();   /* 进答题页自动起表，不用再点三角；放在首题上屏之后才开始计 */
   if(window.Companion) Companion.show();
 }
 
@@ -6987,7 +6988,7 @@ function currentPool(){
   return all;
 }
 
-/* ---------- 答题计时：手动开始/暂停/停止，退出后按模式累进 store.wt ---------- */
+/* ---------- 答题计时：进题自动开始，可暂停/停止，退出后按模式累进 store.wt ---------- */
 let tmAcc = 0, tmRun = false, tmTs = 0, tmTimer = null;   /* 秒表：elapsed = tmAcc + (tmRun ? now-tmTs : 0)，暂停不清零 */
 function tmElapsed(){ return tmAcc + (tmRun ? (Date.now() - tmTs) / 1000 : 0); }
 function fmtDur(sec){
@@ -7000,7 +7001,7 @@ function timerStart(){   /* 开始/续走同一入口，不清零 */
   if(tmRun) return;
   tmTs = Date.now(); tmRun = true;
   clearInterval(tmTimer); tmTimer = setInterval(tmPaint, 500);
-  $("timerPauseBtn").classList.add("running");   /* 走动才显示两竖杠，静止态（含进场）是黑三角 */
+  $("timerPauseBtn").classList.add("running");   /* 走动才显示两竖杠，静止态（暂停/停止后）是黑三角 */
   $("timerPauseBtn").title = "暂停";
 }
 function timerPause(){
@@ -7037,7 +7038,7 @@ function refreshWt(){   /* 三个落地页的总时长角标（练习清空右�
 
 function nextWord(){
   if(idx >= pool.length){ showResult(); return; }
-  cur = pool[idx]; answered = false; hintUsed = false; forceWrong = false; advanced = false;
+  cur = pool[idx]; answered = false; forceWrong = false; advanced = false;
   $("progress").textContent = "第 " + (idx + 1) + " / " + pool.length + " 题";
   $("questModeTag").hidden = !questRun;   /* 闯关模式在题号右侧亮字，区分于自由练习 */
   $("streakNum").textContent = streak;
@@ -7096,10 +7097,8 @@ function check(){
     if(streak % 5 === 0 && window.Sfx) Sfx.play("combo");
     if(window.Companion) Companion.fire("answer-correct");
     if(streak % 5 === 0 && window.Companion) Companion.fire("combo5");
-    if(!hintUsed){
-      const wi = store.wrong.indexOf(k);
-      if(wi >= 0){ store.wrong.splice(wi, 1); }
-    }
+    const wi = store.wrong.indexOf(k);   /* 答对出本：用过提示券/跳过券的题一律判错，走不到这里 */
+    if(wi >= 0){ store.wrong.splice(wi, 1); }
   } else {
     streak = 0; st.w++;
     store.wc[k] = (store.wc[k] || 0) + 1;   /* 错次记忆：所有模式（含跳过/闯关）答错统一 +1，答对出本不清零 */
@@ -7135,8 +7134,7 @@ function check(){
     + '<div class="reveal"><button class="say" title="发音">🔊</button>'
     + '<span class="kana jp"></span><span class="kanji jp"></span></div>'
     + (ok ? '' : '<div class="enter-tip">回车继续下一题</div>');
-  fb.querySelector(".fb-msg").textContent = ok
-    ? (hintUsed ? "正确（用了提示）" : "正确！") : "不对，正确答案是：";
+  fb.querySelector(".fb-msg").textContent = ok ? "正确！" : "不对，正确答案是：";
   fb.querySelector(".kana").textContent = cur.kana;
   fb.querySelector(".kanji").textContent = cur.writing !== cur.kana ? cur.writing : "";
   fb.querySelector(".say").addEventListener("click", speak);
@@ -7169,7 +7167,8 @@ function hint(){
   const a = cur.kana, v = $("ans").value;
   if(v.length < a.length){
     if(!useTicket("hint")){ denyTicket("提示券不足，可点上方「商店」购买"); return; }
-    hintUsed = true; runUsedTicket = true; hintUsedCount++;
+    forceWrong = true;   /* 用过提示券本题即判错：之后删掉提示的假名再答对也不算对（与跳过同一出口，罚币/断连对/进错题本照常） */
+    runUsedTicket = true; hintUsedCount++;
     $("ans").value = v + a[v.length]; renderMasu();
   }
   $("ans").focus();
@@ -7178,7 +7177,7 @@ function hint(){
 function skip(){
   if(answered) return;
   if(!useTicket("skip")){ denyTicket("跳过券不足，可点上方「商店」购买"); return; }
-  hintUsed = true; runUsedTicket = true; skipUsedCount++;
+  runUsedTicket = true; skipUsedCount++;
   forceWrong = true;
   $("ans").value = cur.kana;
   check();
@@ -7431,7 +7430,7 @@ $("hintBtn").addEventListener("click", hint);
 $("clearBtn").addEventListener("click", () => { $("ans").value = ""; renderMasu(); $("ans").focus(); });
 $("skipBtn").addEventListener("click", skip);
 /* ---------- 计时器：三角/竖杠一键两态管起停，停止弹本场统计确认 ---------- */
-$("timerPauseBtn").addEventListener("click", () => { tmRun ? timerPause() : timerStart(); });   /* 三角=起表/续走（含进场直点），竖杠=暂停 */
+$("timerPauseBtn").addEventListener("click", () => { tmRun ? timerPause() : timerStart(); });   /* 竖杠=暂停，三角=续走（进题已自动起表） */
 $("timerStopBtn").addEventListener("click", () => {
   timerPause();   /* 点停止即停表；不退出保持暂停等续走，退出由 bankSessionTime 结算 */
   $("stopTitle").textContent = { practice: "练习", wrong: "错题", quest: "闯关" }[modeKey()];

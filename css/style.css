@@ -214,6 +214,10 @@ button{font:inherit;cursor:pointer;}
 .wrow .l{font-size:11px;color:var(--ink);min-width:44px;}
 .wrow .k{font-weight:800;min-width:120px;}
 .wrow .m{color:var(--ink);font-size:13px;}
+/* 结算页一排按钮=主操作橙，同开始/败部复活：重练本次错题/同范围再来一轮/返回选择（闯关态的「再挑战本关」同排同色） */
+#result .row .btn{background:#FFA341;border-color:#FFA341;color:var(--ink);}
+#result .row .btn:hover{background:#F08900;border-color:#F08900;}
+#result .row .btn:disabled{opacity:.45;cursor:not-allowed;}   /* 全对时「重练本次错题」禁用，半透示意（同 .start:disabled） */
 .empty-note{color:var(--ink);font-size:14px;padding:10px 4px;}
 @media (max-width:480px){
   .masu .cell{width:44px;height:44px;font-size:22px;}
@@ -618,7 +622,7 @@ html, html *{cursor:url("../assets/cursor/dog-wide-cur.png") 22 4, auto !importa
 .timer-row #timerDisp,.timer-row button{text-shadow:0 1px 3px rgba(255,255,255,.75),0 0 6px rgba(255,255,255,.45);}   /* 透明底叠在轮播上，白晕保可读（同 .chip） */
 .timer-row button:hover{background:rgba(255,255,255,.35);}   /* 淡白底悬停反馈 */
 .timer-row .stop-sq{display:block;width:11px;height:11px;border-radius:2px;background:#E5484D;}   /* 停止=红色方块 */
-#timerPauseBtn .ic-pause{display:none;}   /* 竖杠只在计时走动时出现，静止态（含进场 00:00）一律黑三角 */
+#timerPauseBtn .ic-pause{display:none;}   /* 竖杠只在计时走动时出现（进题即自动起表），静止态（暂停/停止后）一律黑三角 */
 #timerPauseBtn.running .ic-pause{display:block;}
 #timerPauseBtn.running .ic-play{display:none;}
 /* 落地页总时长角标：练习页清空右侧（轮播底上加白晕）、错题本/闯关绝对居中标题内右侧 */
@@ -632,8 +636,8 @@ html, html *{cursor:url("../assets/cursor/dog-wide-cur.png") 22 4, auto !importa
 .stop-shop .s-ok b{color:var(--midori);}
 .stop-shop .s-bad b{color:var(--shu);}
 .stop-shop .stop-foot{justify-content:space-between;padding:0 4px;}
-#stopExitBtn,#stopStayBtn{background:#FFA341;border-color:#FFA341;color:var(--ink);}   /* 退出/不退出都=主操作橙，同开始/败部复活 */
-#stopExitBtn:hover,#stopStayBtn:hover{background:#F08900;border-color:#F08900;}
+#stopExitBtn,#stopStayBtn,#lvUpOkBtn{background:#FFA341;border-color:#FFA341;color:var(--ink);}   /* 退出/不退出/升降级弹窗按钮=主操作橙，同开始/败部复活 */
+#stopExitBtn:hover,#stopStayBtn:hover,#lvUpOkBtn:hover{background:#F08900;border-color:#F08900;}
 
 /* ---------- 中也的约会基金：三板块时长兑金币（替换衣橱入口） ---------- */
 .bank-head{margin-bottom:10px;text-align:center;}
