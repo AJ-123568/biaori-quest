@@ -6557,6 +6557,7 @@ function loadStore(){
       s.wt = s.wt || {};   /* 各模式答题时长余额（秒）：{ practice, wrong, quest }，兑换会从这里扣 */
       s.wx = s.wx || 0;    /* 约会基金：累计已兑换时长（秒），只增不减 */
       s.pr = s.pr || {};   /* 每按钮练习记录自 2026-11-14 起算：p:l课/p:s组首/q:l课:n|a → {r:遍数,q:题数,o:答对}，以前的练不计（旧存档无 pr 字段从零开始） */
+      s.dt = s.dt || {};   /* 日志日历：按天的答题秒数 { "2026-12-05": { practice, wrong, quest } }，自日志上线起算（旧存档无 dt 从空开始，以前的天数不计） */
       /* 解锁记忆：一次性从历史星级推导（已通关过的课永久解锁，不受单课重置影响） */
       if(!Array.isArray(s.questUnlocked)){
         s.questUnlocked = [1];
@@ -6581,6 +6582,7 @@ function loadStore(){
   base.wt = {};
   base.wx = 0;
   base.pr = {};
+  base.dt = {};
   return base;
 }
 const store = loadStore();
@@ -7025,6 +7027,7 @@ function bankSessionTime(){   /* 会话收尾统一结算：任何方式离开�
   if(sec > 0){
     const k = modeKey();
     store.wt[k] = (store.wt[k] || 0) + sec;
+    dtAdd(k, sec);   /* 同一笔秒数再记到日志日历的当天 */
     saveStore();
   }
   timerReset();
@@ -7365,8 +7368,63 @@ function renderWrongBook(){
   });
 }
 
+/* ---------- 日志日历：按天的练习/错题/闯关时长（store.dt）。日期圆只看当天总时长上色，右上角下拉只换当月合计 ---------- */
+let logY = 0, logM = 0, logSel = null;   /* 当前年月 + 选中的日期 key（换月即清空） */
+function dayKey(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function dtAdd(k, sec){   /* 日志日历入账。ponytail: 跨零点的一场整场记给入账当天，要按天切分再用 tmTs 拆 */
+  const t = dayKey(new Date()), b = store.dt[t] = store.dt[t] || {};
+  b[k] = (b[k] || 0) + sec;
+}
+function fmtCn(sec){
+  sec = Math.floor(sec);
+  return (sec >= 3600 ? Math.floor(sec / 3600) + "时" : "") + Math.floor(sec % 3600 / 60) + "分" + String(sec % 60).padStart(2, "0") + "秒";
+}
+function renderLog(){
+  const mode = $("logMode").value, today = dayKey(new Date());
+  $("logTitle").textContent = logY + "年" + (logM + 1) + "月";
+  let total = 0, html = "";
+  for(let i = (new Date(logY, logM, 1).getDay() + 6) % 7; i > 0; i--) html += "<span></span>";   /* 周一起始：月初前补空格 */
+  for(let d = 1, days = new Date(logY, logM + 1, 0).getDate(); d <= days; d++){
+    const key = dayKey(new Date(logY, logM, d)), b = store.dt[key];
+    const all = b ? (b.practice || 0) + (b.wrong || 0) + (b.quest || 0) : 0;   /* 当天总时长：只决定圆的颜色 */
+    total += mode === "all" ? all : ((b && b[mode]) || 0);
+    html += '<button class="log-day t' + (all <= 0 ? 0 : all <= 900 ? 1 : all <= 1800 ? 2 : 3)   /* 没练 / 15 分钟内 / 半小时内 / 超过半小时 */
+      + (key === today ? " today" : "") + (key === logSel ? " sel" : "") + '" data-d="' + key + '">' + d + "</button>";
+  }
+  $("logTotal").textContent = fmtDur(total);
+  $("logGrid").innerHTML = html;
+  const rec = (logSel && store.dt[logSel]) || {};   /* 选中日没练过也照显三段 0分00秒 */
+  $("logDetail").innerHTML = !logSel ? '<span class="log-hint">点一个日期，看那天的练习 / 错题 / 闯关时长</span>'
+    : "<b>" + (+logSel.slice(5, 7)) + "月" + (+logSel.slice(8, 10)) + "日 周" + "日一二三四五六"[new Date(logY, logM, +logSel.slice(8, 10)).getDay()] + "</b>"
+      + "<span>✏️ 练习 " + fmtCn(rec.practice || 0) + "</span><span>❌ 错题 " + fmtCn(rec.wrong || 0) + "</span><span>🗺 闯关 " + fmtCn(rec.quest || 0) + "</span>";
+}
+function logTurn(dir){   /* 翻月：跨年归一、清选中，新的一页从翻页方向转入（重加 .in 前强制重排才重启动画） */
+  logM += dir;
+  if(logM < 0){ logM = 11; logY--; } else if(logM > 11){ logM = 0; logY++; }
+  logSel = null;
+  renderLog();
+  if(window.Sfx) Sfx.play("flip");
+  const body = $("logBody");
+  body.style.setProperty("--dir", dir);
+  body.classList.remove("in"); void body.offsetWidth; body.classList.add("in");
+}
+$("logMode").addEventListener("change", renderLog);   /* 换口径只动右上角合计，圆的颜色重算不变 */
+$("logGrid").addEventListener("click", e => { const b = e.target.closest(".log-day"); if(b){ logSel = b.dataset.d; renderLog(); } });   /* 委托一次绑定，重渲染不叠监听 */
+$("logPrev").addEventListener("click", () => logTurn(-1));
+$("logNext").addEventListener("click", () => logTurn(1));
+$("logBtn").addEventListener("click", () => {   /* 每次点边栏都回到当月、选中今天、口径回「全部」，并重播开书动画 */
+  const n = new Date();
+  logY = n.getFullYear(); logM = n.getMonth(); logSel = dayKey(n);
+  $("logMode").value = "all";
+  showView("logView");   /* 先切视图再渲染：showView 开头会把答题页的本场时长入账，日历读到的才是含本场的最新值 */
+  renderLog();
+  const bk = $("logBook");
+  bk.classList.remove("open"); void bk.offsetWidth; bk.classList.add("open");
+  if(window.Sfx) Sfx.play("book");
+});
+
 /* ---------- 视图切换：home = 空主界面，功能全部从左边栏进入 ---------- */
-const SECTIONS = ["setup", "questMap", "wrongBook", "drill", "result", "wrongEmpty", "shopView", "bankView"];
+const SECTIONS = ["setup", "questMap", "wrongBook", "drill", "result", "wrongEmpty", "shopView", "bankView", "logView"];
 function showView(sec){
   if(sec !== "drill") bankSessionTime();   /* 离开答题页即结算：答完自动结算/停止退出/侧栏切页全走这一处 */
   $("topbar").hidden = false; $("hud").hidden = false;

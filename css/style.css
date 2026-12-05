@@ -698,3 +698,107 @@ html, html *{cursor:url("../assets/cursor/dog-wide-cur.png") 22 4, auto !importa
 @media (prefers-reduced-motion:reduce){
   .float-deco{display:none;}
 }
+
+/* ---------- 日志日历：翻开的淡紫书页 + 按天时长圆（主区全宽层，与闯关地图同层） ---------- */
+#logView{position:relative;z-index:1;margin:0 0 0 var(--side-w);padding:0 20px 20px 16px;}
+.log-stage{   /* 书在 HUD 以下的主区里垂直居中（书页高度不足时撑开，超出时随页滚动），翻月钮分列两侧。
+   248 ≈ 2 × (顶栏+HUD 约 123 + .wrap 残留的 64 底边距) − (顶栏+HUD 约 123)：书页中点落在 HUD 以下主区的中点 */
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  min-height:calc(100vh - 248px);
+}
+.log-nav{   /* 翻月钮：磨砂半透白（同 #bgmBtn 配方），透出调暗的轮播 */
+  flex:none;width:44px;height:64px;padding:0;border:1px solid rgba(35,40,43,.12);border-radius:14px;
+  background:rgba(255,255,255,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:background .15s ease;
+}
+.log-nav:hover{background:rgba(255,255,255,.65);}
+.log-nav:focus-visible{outline:2px solid var(--ai);outline-offset:2px;}
+.log-book{position:relative;flex:0 1 900px;min-width:0;}   /* 书 = 书页 + 封面，窄屏自动收窄 */
+.log-page{   /* 书页：淡紫纯色底 + 右下两层纸边（书口，同色系压深两档） */
+  position:relative;padding:22px 34px 18px 40px;border-radius:6px 14px 14px 6px;
+  background:#E7AFFA;
+  box-shadow:4px 4px 0 #D9A0F0,8px 8px 0 #C98CE4,10px 16px 30px rgba(35,40,43,.24);
+}
+.log-page::before{   /* 书脊：左缘一道阴影 */
+  content:"";position:absolute;left:0;top:0;bottom:0;width:18px;border-radius:6px 0 0 6px;pointer-events:none;
+  background:linear-gradient(90deg,rgba(35,40,43,.16),rgba(35,40,43,0));
+}
+/* 封面两片：正面（墨黑硬壳 + 橙书脊 + 淡紫题签）绕左书脊翻走，背面（更浅的淡紫衬页）从书脊向左铺开再淡出，留出单页版式。
+   两片是平级元素、各自独立转，不靠 preserve-3d 嵌套（实测正面带透明度关键帧时嵌套的背面画不出来）；默认都不显示，永不接点击 */
+.log-cover,.log-cover-back{display:none;position:absolute;z-index:2;pointer-events:none;backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+.log-cover{
+  inset:0;border-radius:6px 14px 14px 6px;background:linear-gradient(180deg,#30363A,#1C2124);transform-origin:left center;
+}
+.log-cover-back{   /* 封二：占书页左侧同样大的一块，铰链在右缘（=书脊） */
+  top:0;bottom:0;right:100%;width:100%;border-radius:14px 6px 6px 14px;background:#F2CDFC;transform-origin:right center;
+}
+.log-cover::before{   /* 橙色书脊条 */
+  content:"";position:absolute;left:0;top:0;bottom:0;width:10px;border-radius:6px 0 0 6px;
+  background:#FFA341;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+}
+.log-cover span{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  padding:12px 24px 12px 34px;border-radius:3px;background:#E7AFFA;color:var(--ink);
+  font-family:"Shippori Mincho","Yu Mincho","MS Mincho",serif;font-size:34px;font-weight:700;letter-spacing:.3em;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+}
+.log-book.open{animation:logRise .4s cubic-bezier(.2,.7,.3,1) both;}   /* 合上的书由小到大落定 */
+.log-book.open .log-cover{display:block;animation:logCoverOpen .55s ease-in-out .32s forwards;}   /* 落定后封面翻开 */
+.log-book.open .log-cover-back{display:block;animation:logCoverBack .55s ease-in-out .32s forwards;}
+@keyframes logRise{from{transform:scale(.2);opacity:0;}}
+@keyframes logCoverOpen{from{transform:perspective(1800px) rotateY(0)}to{transform:perspective(1800px) rotateY(-180deg)}}   /* 正面：过 90° 后由背面可见性藏起 */
+@keyframes logCoverBack{   /* 背面：与正面同一条时间轴镜像（180°→0°），前半程背对观者不显示，翻平（62%）后淡出 */
+  0%{transform:perspective(1800px) rotateY(180deg);opacity:1}
+  62%{transform:perspective(1800px) rotateY(0);opacity:1}
+  100%{transform:perspective(1800px) rotateY(0);opacity:0}
+}
+.log-body.in{animation:logIn .3s ease-out;}   /* 换月：新的一页从翻页方向转入（--dir 1 下个月 / -1 上个月） */
+@keyframes logIn{from{transform:perspective(1400px) rotateY(calc(var(--dir,1) * -50deg)) translateX(calc(var(--dir,1) * 12%));opacity:0;}}
+.log-head{position:relative;display:flex;align-items:center;height:40px;}
+.log-title{   /* 年月绝对居中（左右元素宽度不等会挤偏，同 .map-title） */
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  font-family:"Shippori Mincho","Yu Mincho","MS Mincho",serif;font-size:22px;font-weight:800;letter-spacing:.06em;
+}
+#logMode{   /* 口径下拉：原生 select 改胶囊外观（展开后的列表是浏览器原生样式） */
+  appearance:none;-webkit-appearance:none;margin-left:calc(50% + 82px);
+  padding:4px 26px 4px 13px;border:1px solid rgba(35,40,43,.14);border-radius:999px;
+  background:rgba(255,255,255,.6) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%2323282B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center / 12px;
+  font-family:inherit;font-size:13px;color:var(--ink);cursor:pointer;
+}
+#logMode:focus-visible{outline:2px solid var(--ai);outline-offset:2px;}
+.log-total{margin-left:auto;font-size:16px;font-variant-numeric:tabular-nums;}
+.log-week,.log-grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;}
+.log-week{margin:4px 0 8px;font-size:12px;color:#5B4A64;letter-spacing:.1em;}   /* 淡紫底上 --muted 对比不够，换深一档 */
+.log-grid{row-gap:8px;}
+.log-day{   /* 日期圆：颜色只看当天总时长（t0~t3），下拉口径不影响 */
+  position:relative;width:min(100%,62px);aspect-ratio:1;padding:0;border:1px solid transparent;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  font-family:inherit;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums;
+  transition:filter .15s ease;
+}
+.log-day:hover{filter:brightness(.94);}
+.log-day.t0{   /* 没练：最淡的一档（半透白压在淡紫底上；纯色底上 backdrop-filter 无可模糊，不再挂） */
+  border-color:rgba(35,40,43,.10);background:rgba(255,255,255,.45);
+}
+.log-day.t1{background:#7CC47C;}
+.log-day.t2{background:#FFA341;}
+.log-day.t3{background:#FF301B;color:#fff;}
+.log-day.sel{box-shadow:0 0 0 3px #E7AFFA,0 0 0 5px var(--ink);}   /* 选中：留白一圈再描墨环 */
+.log-day.today::after{content:"";position:absolute;left:50%;bottom:7px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor;}
+.log-day:focus-visible{outline:2px solid var(--ai);outline-offset:4px;}
+.log-detail{   /* 明细条：固定留一行，点日期就换成那天的三段 */
+  min-height:46px;margin-top:12px;padding-top:10px;border-top:1px dashed rgba(35,40,43,.16);
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 20px;font-size:14px;
+}
+.log-hint{color:#5B4A64;font-size:13px;}
+@media (max-width:760px){   /* 窄屏：书页内边距与头部字号一起收，标题/下拉/时长不重叠 */
+  .log-page{padding:16px 18px 14px 26px;}
+  .log-title{font-size:15px;letter-spacing:0;}
+  #logMode{margin-left:calc(50% + 52px);padding:3px 18px 3px 8px;font-size:12px;background-position:right 5px center;}
+  .log-total{font-size:12px;}
+}
+@media (prefers-reduced-motion:reduce){
+  .log-cover,.log-cover-back{display:none !important;}   /* 不播开书动画，直接看书页 */
+  .log-book.open,.log-body.in{animation:none !important;}
+}

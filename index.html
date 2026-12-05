@@ -19,6 +19,7 @@
   <button class="side-item" id="shopBtn" title="商店"><span class="si-ico">🛍</span><span class="si-tx">商店</span></button>
   <button class="side-item" id="bankBtn" title="中也的约会基金"><span class="si-ico">💞</span><span class="si-tx">约会</span></button>
   <button class="side-item" id="chuuyaBtn" title="中也"><span class="si-ico">🎩</span><span class="si-tx">中也</span></button>
+  <button class="side-item" id="logBtn" title="日志"><span class="si-ico">📔</span><span class="si-tx">日志</span></button>
 </aside>
 
 <!-- ============ 主页面图片轮播（边栏右侧整个区域） ============ -->
@@ -189,6 +190,35 @@
     </div>
   </section>
 </div>
+
+<!-- ============ 日志：翻开的米白书页上是按天的练习时长日历（主区全宽，与闯关地图同层） ============ -->
+<section id="logView" hidden>
+  <div class="log-stage">
+    <button class="log-nav" id="logPrev" title="上个月" aria-label="上个月"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="log-book" id="logBook">
+      <div class="log-cover" aria-hidden="true"><span>日志</span></div>
+      <div class="log-cover-back" aria-hidden="true"></div>
+      <div class="log-page">
+        <div class="log-body" id="logBody">
+          <div class="log-head">
+            <b class="log-title" id="logTitle"></b>
+            <select id="logMode" title="当月时长的统计口径">
+              <option value="all">全部</option>
+              <option value="practice">练习</option>
+              <option value="wrong">错题</option>
+              <option value="quest">闯关</option>
+            </select>
+            <b class="log-total" id="logTotal"></b>
+          </div>
+          <div class="log-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div class="log-grid" id="logGrid"></div>
+          <div class="log-detail" id="logDetail"></div>
+        </div>
+      </div>
+    </div>
+    <button class="log-nav" id="logNext" title="下个月" aria-label="下个月"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+</section>
 
 <!-- ============ 中也 ============ -->
 <div class="shop-mask" id="chuuyaMask" hidden>
