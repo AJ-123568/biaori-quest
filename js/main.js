@@ -1,4 +1,4 @@
-const DATA = {
+let DATA = {
   "book": "新版中日交流标准日本语 初级上册（第二版）",
   "source": "https://github.com/Rabbit-Hu/vocab-helper",
   "totalWords": 1065,
@@ -6540,6 +6540,11 @@ const DATA = {
   ]
 };
 DATA.lessons.forEach(L => L.words.forEach(w => { w.lesson = L.lesson; }));
+/* ---------- 词库分册：DATA 恒指向当前册（切册见 applyVolume）；上册词库在本文件顶部，下册在 js/data-shokyuu2.js ---------- */
+const VOLS = [ { id: "s1", name: "初级上册", data: DATA }, { id: "s2", name: "初级下册", data: DATA_SHOKYUU2 } ];
+DATA_SHOKYUU2.lessons.forEach(L => L.words.forEach(w => { w.lesson = L.lesson; }));
+const vol = () => VOLS.find(v => v.id === store.vol) || VOLS[0];   /* 当前册；存档里没有/不认识的册号一律回落上册 */
+const lessonByNo = n => DATA.lessons.find(L => L.lesson === n);   /* 按课号取课对象：课号≠下标（下册是 25–48） */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));   /* 顶部 helper：standalone 的衣橱配置在顶层同步初始化，helper 必须先就位 */
 const LS_KEY = "biaori1_kana_v2";   /* v2：wrong/stats + 经济 eco */
 const LS_KEY_V1 = "biaori1_kana_v1";
@@ -6558,6 +6563,7 @@ function loadStore(){
       s.wx = s.wx || 0;    /* 约会基金：累计已兑换时长（秒），只增不减 */
       s.pr = s.pr || {};   /* 每按钮练习记录自 2026-11-14 起算：p:l课/p:s组首/q:l课:n|a → {r:遍数,q:题数,o:答对}，以前的练不计（旧存档无 pr 字段从零开始） */
       s.dt = s.dt || {};   /* 日志日历：按天的答题秒数 { "2026-12-05": { practice, wrong, quest } }，自日志上线起算（旧存档无 dt 从空开始，以前的天数不计） */
+      s.vol = s.vol || "s1";   /* 当前册：s1 初级上册 / s2 初级下册（旧存档没有则停在上册） */
       /* 解锁记忆：一次性从历史星级推导（已通关过的课永久解锁，不受单课重置影响） */
       if(!Array.isArray(s.questUnlocked)){
         s.questUnlocked = [1];
@@ -6583,11 +6589,14 @@ function loadStore(){
   base.wx = 0;
   base.pr = {};
   base.dt = {};
+  base.vol = "s1";
   return base;
 }
 const store = loadStore();
 function saveStore(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }catch(e){} }
 const wkey = w => "l" + w.lesson + ":" + w.kana;
+const wrongLesson = k => +k.slice(1, k.indexOf(":"));   /* 错词 key「l课号:假名」→ 课号 */
+const volWrong = () => store.wrong.filter(k => lessonByNo(wrongLesson(k)));   /* 当前册的错词：两册错题本各看各的（错题键带课号，存档不用分家） */
 
 /* ---------- 每按钮练习记录（store.pr，2026-11-14 起算） ---------- */
 const PR_ZERO = { r: 0, q: 0, o: 0 };
@@ -6692,7 +6701,7 @@ function bestStars(l){
   const q = store.quest["l" + l];
   return q ? Math.max(q.n, q.a) : 0;
 }
-function questUnlocked(l){ return (store.questUnlocked || []).includes(l); }   /* 解锁=通关记忆，不是实时推算 */
+function questUnlocked(l){ return l === DATA.lessons[0].lesson || (store.questUnlocked || []).includes(l); }   /* 解锁=通关记忆，不是实时推算；每册第一关默认解锁（上册 1 / 下册 25） */
 
 let pendingLesson = 0, lastQuest = null;
 function openDiff(lesson){
@@ -6707,13 +6716,14 @@ function openDiff(lesson){
 }
 function startQuest(lesson, diff){
   $("diffMask").hidden = true;
-  startSession(lessonWords(DATA.lessons[lesson - 1]).slice(), { lesson, diff });
+  startSession(lessonWords(lessonByNo(lesson)).slice(), { lesson, diff });
 }
 const QNODE_ICONS = {   /* 每关图标：填 课号:"表情/文字"，如 1:"🍣"；未填的关显示课号 */
 };
 function buildMap(){
   const box = $("qmapBox");
   box.innerHTML = "";
+  $("questMapTitle").textContent = vol().name + " " + DATA.lessons.length + " 课";
   const W = box.clientWidth || 640;
   const N = DATA.lessons.length;
   /* S 型折返主干道：与节点完全解耦——先独立画路（平缓微弧横段 + 大半径 180° 掉头半圆），
@@ -6867,6 +6877,7 @@ function attachPeek(el){
 }
 function buildChips(){
   const box = $("lessonChips");
+  box.innerHTML = "";   /* 启动/切册时重建（见 applyVolume） */
   DATA.lessons.forEach(L => {
     const b = document.createElement("button");
     b.className = "chip"; b.dataset.lesson = L.lesson;
@@ -6886,8 +6897,9 @@ function buildChips(){
    点开始才抽本组词的 30% 进答题（走自由练习分支，金币/错题本/分课升级同一套结算） */
 function buildStageTests(){
   const box = $("stageTests");
-  for(let s = 1; s < DATA.lessons.length + 1; s += 5){
-    const group = DATA.lessons.slice(s - 1, s + 4).map(L => L.lesson);
+  box.innerHTML = "";
+  for(let i = 0; i < DATA.lessons.length; i += 5){   /* 按位置每 5 课一组；组键=组首课号（上册 1/6/11/16/21，下册 25/30/35/40/45，两册的记录 p:s组首 不串） */
+    const group = DATA.lessons.slice(i, i + 5).map(L => L.lesson), s = group[0];
     const label = group[0] + "-" + group[group.length - 1] + "课";
     const b = document.createElement("button");
     b.className = "chip stage";
@@ -6911,7 +6923,7 @@ function updateChipCounts(){   /* 单词增删后同步每课词数与总词数 
   });
   $("totalWords").textContent = DATA.lessons.reduce((s, L) => s + lessonWords(L).length, 0);
 }
-function paintChipRecords(){   /* 会话后重刷按钮记录行：chips 只建一次，遍数/题数/正确率要现读 store.pr（两位小数明细在 title） */
+function paintChipRecords(){   /* 会话后重刷按钮记录行：chips 只在启动/切册时建，遍数/题数/正确率要现读 store.pr（两位小数明细在 title） */
   DATA.lessons.forEach(L => {
     const b = chipEls[L.lesson];
     if(!b) return;
@@ -6921,7 +6933,7 @@ function paintChipRecords(){   /* 会话后重刷按钮记录行：chips 只建�
   });
   for(const s in stageEls){
     const r = recGet("p:s" + s);
-    const last = Math.min(s * 1 + 4, DATA.lessons.length);   /* 末组按实际课数（21~24），不写死 +4 */
+    const last = Math.min(s + 4, DATA.lessons[DATA.lessons.length - 1].lesson);   /* 末组按实际课号（21~24 / 45~48），不写死 +4 */
     stageEls[s].querySelector(".pr").innerHTML = recLine(r);
     stageEls[s].title = "选中这 " + (last - s + 1) + " 课的抽测 · 点开始随机抽本组 30% 的词 · 再点取消\n" + recTitle("练习" + s + "~" + last + "课", r);   /* 记录拼在机制说明后，原 tooltip 不丢 */
   }
@@ -6932,10 +6944,11 @@ function setWrong(on){ wrongMode = on; }
 function refreshStart(){
   const onlyWrong = wrongMode;
   const selCount = onlyWrong ? 0 : currentPool().length;   /* 阶段组含 30% 抽测份额，按实际进题数显示 */
-  const empty = onlyWrong ? store.wrong.length === 0 : (selected.size === 0 && stageSel.size === 0 || selCount === 0);
+  const wrongN = volWrong().length;   /* 只数当前册的错词 */
+  const empty = onlyWrong ? wrongN === 0 : (selected.size === 0 && stageSel.size === 0 || selCount === 0);
   $("startBtn").disabled = empty;
   $("startBtn").textContent = onlyWrong
-    ? "开始 · 错题本 " + store.wrong.length + " 词"
+    ? "开始 · 错题本 " + wrongN + " 词"
     : "开始 · 共 " + selCount + " 词";
   $("editWordsBtn").disabled = onlyWrong || selected.size === 0;
 }
@@ -6985,7 +6998,8 @@ function currentPool(){
   DATA.lessons.forEach(L => { if(selected.has(L.lesson)) lessonWords(L).forEach(w => all.push(Object.assign({}, w, { _rec: "p:l" + L.lesson }))); });
   stageSel.forEach(s => {   /* 阶段组=抽测：组内词洗牌取 30%；与单课勾选可叠加，重叠词各出一次（计数才恒等）；出处只记组不落单课，两边记录不混合 */
     const g = [];
-    DATA.lessons.slice(s - 1, s + 4).forEach(L => lessonWords(L).forEach(w => g.push(w)));
+    const i0 = DATA.lessons.findIndex(L => L.lesson === s);   /* 组键是组首课号，回到下标再切 5 课 */
+    DATA.lessons.slice(i0, i0 + 5).forEach(L => lessonWords(L).forEach(w => g.push(w)));
     shuffle(g);
     g.slice(0, Math.round(g.length * 0.30)).forEach(w => all.push(Object.assign({}, w, { _rec: "p:s" + s })));
   });
@@ -7319,11 +7333,12 @@ $("noneBtn").addEventListener("click", () => {
 /* ---------- 错题本过渡页：先看统计再决定，点「败部复活」才进答题 ---------- */
 const wrongExpand = new Set();   /* 过渡页展开的课号：重渲染后保持展开态 */
 function renderWrongBook(){
-  const total = store.wrong.length;
+  const wrong = volWrong();   /* 只看当前册的错词 */
+  const total = wrong.length;
   $("wrongBookTitle").textContent = "错题本 · 共错 " + total + " 道";
   refreshWt();
   const per = {};
-  store.wrong.forEach(k => {   /* 本子 key 形如 l3:かぞく，取前缀即课号 */
+  wrong.forEach(k => {   /* 本子 key 形如 l3:かぞく，取前缀即课号 */
     const n = +k.slice(1, k.indexOf(":"));
     per[n] = per[n] || { c: 0, words: [] };
     per[n].c++;
@@ -7331,7 +7346,7 @@ function renderWrongBook(){
   DATA.lessons.forEach(L => {   /* 本内词对象挂到对应课（假名/写法/释义），供展开列表逐词显示错次 */
     if(!per[L.lesson]) return;
     lessonWords(L).forEach(w => {
-      if(store.wrong.includes(wkey(w))) per[L.lesson].words.push(w);
+      if(wrong.includes(wkey(w))) per[L.lesson].words.push(w);
     });
   });
   const box = $("wrongStatsBox");
@@ -7430,6 +7445,7 @@ const SECTIONS = ["setup", "questMap", "wrongBook", "drill", "result", "wrongEmp
 function showView(sec){
   if(sec !== "drill") bankSessionTime();   /* 离开答题页即结算：答完自动结算/停止退出/侧栏切页全走这一处 */
   $("topbar").hidden = false; $("hud").hidden = false;
+  $("volSel").disabled = (sec === "drill" || sec === "result");   /* 答题/结算中不许切册：本场还攥着本册的词与出处 */
   SECTIONS.forEach(s => $(s).hidden = s !== sec);
   /* 轮播保留为底层背景：内容层在其上方，调暗避免干扰答题 */
   if(window.HomeStage){ HomeStage.show(); HomeStage.dim(true); }
@@ -7455,11 +7471,12 @@ function showQuest(){
 }
 $("practiceBtn").addEventListener("click", showPractice);
 $("questSideBtn").addEventListener("click", showQuest);
-$("wrongSideBtn").addEventListener("click", () => {
-  if(!store.wrong.length){ showView("wrongEmpty"); return; }
+function showWrongBook(){   /* 侧栏「错题」入口：当前册没有错词进空页，否则看统计过渡页（正停在这两页时切册也走这里重画） */
+  if(!volWrong().length){ showView("wrongEmpty"); return; }
   renderWrongBook();
   showView("wrongBook");
-});
+}
+$("wrongSideBtn").addEventListener("click", showWrongBook);
 $("reviveBtn").addEventListener("click", () => {
   setWrong(true);
   startSession(currentPool());
@@ -7480,9 +7497,9 @@ $("wrongStatsBox").addEventListener("click", e => {   /* 课行点开/收起词�
   $("wrongStatsBox").querySelector('.ws-words[data-lesson="' + n + '"]').hidden = !open;
 });
 $("wrongClearBtn").addEventListener("click", () => {
-  if(!store.wrong.length) return;
-  if(!confirm("清空错题本？错词名单将删除（错次数记忆保留）。")) return;
-  store.wrong = [];
+  if(!volWrong().length) return;
+  if(!confirm("清空" + vol().name + "的错题本？本册错词名单将删除（错次数记忆保留，另一册不受影响）。")) return;
+  store.wrong = store.wrong.filter(k => !lessonByNo(wrongLesson(k)));   /* 只清当前册 */
   saveStore();
   showView("wrongEmpty");
 });
@@ -7534,9 +7551,9 @@ $("retryQuestBtn").addEventListener("click", () => { if(lastQuest) startQuest(la
 /* 退出/返回按钮已删（与 header 箭头重复）：quitBtn/mapBackBtn/shopBackBtn/wardrobeBackBtn */
 $("diffCloseBtn").addEventListener("click", () => { $("diffMask").hidden = true; });
 $("questResetBtn").addEventListener("click", function(){
-  if(!confirm("重置所有闯关进度？全部课程的星级与解锁将清空，自由练习不受影响。")) return;
-  store.quest = {};
-  store.questUnlocked = [1];
+  if(!confirm("重置" + vol().name + "的全部闯关进度？本册各课的星级与解锁将清空，另一册与自由练习不受影响。")) return;
+  DATA.lessons.forEach(L => delete store.quest["l" + L.lesson]);   /* 只清当前册 */
+  store.questUnlocked = store.questUnlocked.filter(n => !lessonByNo(n));
   saveStore();
   buildMap();
   this.textContent = "已重置";
@@ -7770,7 +7787,7 @@ function openEditor(){
     const ov = store.custom["l" + n];
     return {
       lesson: n,
-      base: DATA.lessons[n - 1].words,
+      base: lessonByNo(n).words,
       removed: new Set(ov ? ov.removed || [] : []),
       added: ov ? (ov.added || []).map(w => ({ kana: w.kana, writing: w.writing, meaning: w.meaning, pos: w.pos })) : [],
       edited: Object.assign({}, ov && ov.edited)
@@ -7969,9 +7986,6 @@ $("bgmVolRange").addEventListener("input", e => window.Bgm.setVolume(+e.target.v
 document.addEventListener("bgmvol", syncBgmVolUI);
 syncBgmVolUI();
 
-buildChips();
-buildStageTests();
-paintChipRecords();   /* 初始就有旧记录的按钮要一次到位（本功能 2026-11-14 起算，首次全为「—」） */
 /* 开始按钮彩蛋：hover 显示星粹合绘（图 840×104 与按钮 420×52 同为 8:1，contain 完整显示无裁切）；
    未选课文（disabled）时不出图，文字隐藏走 .start.peek */
 const startBtnEl = $("startBtn");
@@ -7988,6 +8002,21 @@ startBtnEl.addEventListener("mouseleave", () => {
   startBtnEl.style.backgroundImage = startBtnEl.style.backgroundSize = startBtnEl.style.backgroundPosition = startBtnEl.style.backgroundRepeat = "";
 });
 new Image().src = "assets/chuuya/chuuya-27.png";   /* 预热 */
-refreshStart();
+/* ---------- 切册：DATA 换成目标册后，按册的东西全部重建（课程卡/阶段钮/勾选/记录行/词数/下拉选中项）；
+   商店·约会·日志·金币·等级不依赖词库，不动。启动也走这里：按存档里的册号建第一遍 ---------- */
+function applyVolume(){
+  DATA = vol().data;
+  selected.clear(); stageSel.clear(); wrongExpand.clear();
+  for(const k in chipEls) delete chipEls[k];
+  for(const k in stageEls) delete stageEls[k];
+  buildChips(); buildStageTests();   /* 重建即重新挂悬停彩蛋，样式与上册同一套 */
+  paintChipRecords();   /* 有旧记录的按钮一次到位（本功能 2026-11-14 起算，没练过显示「—」） */
+  updateChipCounts();
+  setWrong(false); refreshStart();
+  $("volSel").value = vol().id;
+  if(!$("questMap").hidden) buildMap();   /* 正停在闯关/错题页就当场换成本册内容 */
+  else if(!$("wrongBook").hidden || !$("wrongEmpty").hidden) showWrongBook();
+}
+$("volSel").addEventListener("change", e => { store.vol = e.target.value; saveStore(); applyVolume(); });
+applyVolume();
 refreshEco();
-updateChipCounts();
